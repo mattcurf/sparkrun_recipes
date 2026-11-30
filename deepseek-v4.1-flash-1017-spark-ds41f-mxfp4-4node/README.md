@@ -1,7 +1,6 @@
 # DeepSeek V4.1 Flash 1017: spark-ds41f, four Sparks
 
 Serve the original checkpoint with [Christopher Owen's spark-ds41f](https://github.com/christopherowen/spark-ds41f) candidate-54 TileLang/vLLM build.
-This recipe adds two reasoning-recovery fixes to that build.
 
 | Item | Pinned value |
 | --- | --- |
@@ -14,6 +13,7 @@ This recipe adds two reasoning-recovery fixes to that build.
 | Fix patch SHA-256 | `908e8fc3205f8e9f1c502b1be995630bd8db4083485a3c7e381a13a4a95962c8` |
 
 Upstream marks candidate-54 as verified, not release-qualified.
+[`patches/reasoning-recovery.patch`](patches/reasoning-recovery.patch) adds two reasoning-recovery fixes; see [results](RESULTS.md).
 
 ## Runtime settings
 
@@ -31,14 +31,6 @@ Upstream marks candidate-54 as verified, not release-qualified.
 
 The KV pool holds about 5.90 full 1M contexts, not sixteen.
 
-## Reasoning-recovery fixes
-
-[`patches/reasoning-recovery.patch`](patches/reasoning-recovery.patch) changes three Python/JIT files and adds regression tests.
-Native libraries come unchanged from the base image.
-
-- Marker caches exclude the final history token, because sink rejection can replace it.
-- Speculative verification reapplies thinking-budget processing after sink cutting.
-
 ## Build without downloading the checkpoint
 
 ```bash
@@ -47,9 +39,8 @@ Native libraries come unchanged from the base image.
 ```
 
 Set `SPARK_DS41F_SOURCE` to reuse a checkout at the exact source revision.
-The helper builds the base image, then applies the patch in [`patches/Dockerfile`](patches/Dockerfile).
-It reuses an existing base image only when its vLLM tree label matches.
-The helper rejects changed source checkouts and an existing serving tag.
+The helper builds the base image, then applies the patch with [`patches/Dockerfile`](patches/Dockerfile).
+It rejects changed source checkouts, a base image with another vLLM tree, and an existing serving tag.
 Its generated node map contains example addresses.
 Build and runtime data require node-local NVMe rather than NFS.
 
