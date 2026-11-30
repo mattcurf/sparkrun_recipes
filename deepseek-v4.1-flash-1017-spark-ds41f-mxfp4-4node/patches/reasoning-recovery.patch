@@ -1,0 +1,288 @@
+diff --git a/tests/v1/worker/test_gpu_sink.py b/tests/v1/worker/test_gpu_sink.py
+index a3dc151c5..53e8bff4a 100644
+--- a/tests/v1/worker/test_gpu_sink.py
++++ b/tests/v1/worker/test_gpu_sink.py
+@@ -862,13 +862,19 @@ class MiniRunner:
+         requests: dict[str, tuple[int, float]],
+         drafter_errors: dict[tuple[str, int], int] | None = None,
+         k: int = 2,
++        reasoning_config=None,
+     ):
+         self.k = k
+         self.req_ids = list(requests)
+         self.prompt_end = {r: end for r, (end, _) in requests.items()}
+         self.states = RequestState(8, 128, 64, k, VOCAB, DEVICE)
+         self.sampler = Sampler(
+-            8, VOCAB, DEVICE, self.states, num_speculative_tokens=k + 1
++            8,
++            VOCAB,
++            DEVICE,
++            self.states,
++            num_speculative_tokens=k + 1,
++            reasoning_config=reasoning_config,
+         )
+         spec = SimpleNamespace(
+             num_speculative_tokens=k,
+@@ -1051,6 +1057,31 @@ def test_collapse_sequence_drafter_cut(temperature: float):
+     assert [(e.outcome, e.cut_row) for e in events] == [(SinkOutcome.NONE, 1)]
+ 
+ 
++@pytest.mark.parametrize("temperature", [0.0, 1.0])
++@pytest.mark.parametrize("end_ids", [[91], [91, 92]])
++def test_forced_thinking_end_survives_sunk_draft(temperature, end_ids):
++    """A flagged end-marker draft must not suppress forced reasoning termination."""
++    config = SimpleNamespace(
++        reasoning_start_token_ids=[90],
++        reasoning_end_token_ids=end_ids,
++        natural_reasoning_end_token_ids=end_ids,
++    )
++    runner = MiniRunner({"a": (90, temperature)}, reasoning_config=config)
++    slot = runner.states.req_id_to_index["a"]
++    runner.sampler.set_forced_thinking_end({slot})
++    batch = runner._batch({"a": [90, end_ids[0], 23]})
++    columns = torch.zeros((3, 4), device=DEVICE)
++    columns[1] = SUNK_VALUE
++    flags = runner.sink.flags(
++        columns, batch.logits_indices, batch.cu_num_logits, batch.num_reqs, None
++    )
++    logits = torch.zeros((3, VOCAB), device=DEVICE)
++    logits[:, 23] = 40.0
++    out = runner.rejection(logits, batch, sink_flags=flags)
++    sampled = out.sampled_token_ids[0, : out.num_sampled[0]].tolist()
++    assert sampled[: len(end_ids)] == end_ids
++
++
+ def test_rejection_leaves_the_batch_neighbours_unchanged():
+     """Three requests, greedy and random; the middle one rejects its draft
+     zero. The other two commit the same tokens and end in the same request
+diff --git a/tests/v1/worker/test_gpu_thinking_budget.py b/tests/v1/worker/test_gpu_thinking_budget.py
+index ec33ff694..aeaf2c96f 100644
+--- a/tests/v1/worker/test_gpu_thinking_budget.py
++++ b/tests/v1/worker/test_gpu_thinking_budget.py
+@@ -267,6 +267,58 @@ def test_v2_thinking_budget_ignores_plain_request():
+     assert torch.all(out == 0)
+ 
+ 
++@pytest.mark.parametrize("end_ids", [[END], [END_A, END_B]])
++@pytest.mark.parametrize("appended", [[], [23, 24]])
++def test_v2_thinking_budget_rescans_replaced_provisional_end(end_ids, appended):
++    """Sink replacement can change the last token without reducing history length."""
++    tokens = [1, START, 10, *end_ids]
++    req_states = _make_req_states(tokens)
++    config = MockReasoningConfig()
++    config.reasoning_end_token_ids = end_ids
++    config.natural_reasoning_end_token_ids = end_ids
++    state = ThinkingBudgetState(req_states, config)
++    state.add_request(3, SamplingParams(thinking_token_budget=0))
++    state.apply_staged_writes()
++    assert torch.all(
++        _apply(state, torch.zeros((1, VOCAB_SIZE), device=DEVICE), [tokens[-1]], [0])
++        == 0
++    )
++
++    req_states.all_token_ids.stage_write(3, len(tokens) - 1, [17, *appended])
++    req_states.total_len.stage_write_elem(3, len(tokens) + len(appended))
++    req_states.apply_staged_writes()
++    out = _apply(
++        state,
++        torch.zeros((1, VOCAB_SIZE), device=DEVICE),
++        [appended[-1] if appended else 17],
++        [0],
++    )
++    assert out.argmax(-1).tolist() == [end_ids[0]]
++    assert out[0, end_ids[0]] == pytest.approx(1.0e9)
++
++    if not appended:
++        req_states.all_token_ids.stage_write(3, len(tokens) - 1, [end_ids[-1]])
++        req_states.apply_staged_writes()
++        out = _apply(
++            state, torch.zeros((1, VOCAB_SIZE), device=DEVICE), [end_ids[-1]], [0]
++        )
++        assert torch.all(out == 0)
++
++
++def test_v2_thinking_budget_rescans_replaced_provisional_start():
++    req_states = _make_req_states([1, START])
++    state = ThinkingBudgetState(req_states, MockReasoningConfig())
++    state.add_request(3, SamplingParams(thinking_token_budget=0))
++    state.apply_staged_writes()
++    out = _apply(state, torch.zeros((1, VOCAB_SIZE), device=DEVICE), [START], [0])
++    assert out.argmax(-1).tolist() == [END]
++
++    req_states.all_token_ids.stage_write(3, 1, [17])
++    req_states.apply_staged_writes()
++    out = _apply(state, torch.zeros((1, VOCAB_SIZE), device=DEVICE), [17], [0])
++    assert torch.all(out == 0)
++
++
+ def test_v2_greedy_sampling_applies_thinking_budget():
+     """Greedy-only requests must not bypass thinking-budget processing."""
+     req_states = _make_req_states([1, START, 10, 11, 12], prompt_len=1)
+@@ -344,14 +396,14 @@ def test_v2_thinking_budget_incrementally_scans_long_generation():
+     state.apply_staged_writes()
+ 
+     _apply(state, torch.zeros((1, VOCAB_SIZE), device=DEVICE), [10], [0])
+-    assert state.cached_scan_pos[3].item() == len(tokens)
++    assert state.cached_scan_pos[3].item() == len(tokens) - 1
+ 
+     req_states.all_token_ids.stage_write(3, len(tokens), [10])
+     req_states.total_len.stage_write_elem(3, len(tokens) + 1)
+     req_states.apply_staged_writes()
+     _apply(state, torch.zeros((1, VOCAB_SIZE), device=DEVICE), [10], [0])
+ 
+-    assert state.cached_scan_pos[3].item() == len(tokens) + 1
++    assert state.cached_scan_pos[3].item() == len(tokens)
+ 
+ 
+ def test_v2_thinking_budget_clamps_oversized_budget():
+diff --git a/vllm/v1/worker/gpu/_triton_refs.py b/vllm/v1/worker/gpu/_triton_refs.py
+index 11ecfc199..00409b9d4 100644
+--- a/vllm/v1/worker/gpu/_triton_refs.py
++++ b/vllm/v1/worker/gpu/_triton_refs.py
+@@ -1646,7 +1646,8 @@ def _update_committed_marker_cache_kernel(
+     if budget < 0:
+         return
+ 
+-    total_len = tl.load(total_len_ptr + req_state_idx)
++    # Sink rejection can replace the final history token in place.
++    total_len = tl.maximum(tl.load(total_len_ptr + req_state_idx) - 1, 0)
+     scan_pos = tl.load(cached_scan_pos_ptr + req_state_idx)
+     last_start = tl.load(cached_last_start_ptr + req_state_idx)
+     last_end = tl.load(cached_last_end_ptr + req_state_idx)
+@@ -1756,7 +1757,7 @@ def _thinking_budget_kernel(
+     last_start = tl.load(cached_last_start_ptr + req_state_idx)
+     last_end = tl.load(cached_last_end_ptr + req_state_idx)
+ 
+-    start_lo = total_len - START_LEN + 1
++    start_lo = total_len - START_LEN
+     if start_lo < 0:
+         start_lo = 0
+     for i in tl.range(start_lo, effective_len - START_LEN + 1):
+@@ -1776,7 +1777,7 @@ def _thinking_budget_kernel(
+         if start_match:
+             last_start = i
+ 
+-    end_lo = total_len - NATURAL_END_LEN + 1
++    end_lo = total_len - NATURAL_END_LEN
+     if end_lo < 0:
+         end_lo = 0
+     for i in tl.range(end_lo, effective_len - NATURAL_END_LEN + 1):
+diff --git a/vllm/v1/worker/gpu/sample/tilelang_thinking.py b/vllm/v1/worker/gpu/sample/tilelang_thinking.py
+index 106b079cc..706e1bb1c 100644
+--- a/vllm/v1/worker/gpu/sample/tilelang_thinking.py
++++ b/vllm/v1/worker/gpu/sample/tilelang_thinking.py
+@@ -80,6 +80,7 @@ def marker_cache_kernel(
+         with T.Kernel(reqs, threads=128) as row:
+             req = mapping[row]
+             scan = T.alloc_local((1,), "int32")
++            committed = T.alloc_local((1,), "int32")
+             last_start = T.alloc_local((1,), "int32")
+             last_end = T.alloc_local((1,), "int32")
+             hi = T.alloc_local((1,), "int32")
+@@ -90,31 +91,33 @@ def marker_cache_kernel(
+             start_max = T.alloc_fragment((1,), "int32")
+             end_max = T.alloc_fragment((1,), "int32")
+             if budget[req] >= 0:
++                # Sink rejection can replace the final history token in place.
++                committed[0] = T.max(lengths[req] - 1, 0)
+                 scan[0] = cached_pos[req]
+                 last_start[0] = cached_start[req]
+                 last_end[0] = cached_end[req]
+-                if scan[0] > lengths[req]:
++                if scan[0] > committed[0]:
+                     scan[0] = 0
+                     last_start[0] = -1
+                     last_end[0] = -1
+                 if (scan[0] == 0) & (last_start[0] < 0) & (last_end[0] < 0):
+-                    hi[0] = lengths[req]
++                    hi[0] = committed[0]
+                     while (hi[0] > 0) & (last_start[0] < 0) & (last_end[0] < 0):
+                         lo[0] = T.max(hi[0] - 1024, 0)
+                         for col in T.Parallel(1024):
+                             pos = lo[0] + col
+-                            match[0] = (pos < hi[0]) & (pos + start_len <= lengths[req])
++                            match[0] = (pos < hi[0]) & (pos + start_len <= committed[0])
+                             for j in T.unroll(start_len):
+-                                if pos + j < lengths[req]:
++                                if pos + j < committed[0]:
+                                     match[0] = match[0] & (
+                                         tokens[req, pos + j] == start_ids[j]
+                                     )
+                                 else:
+                                     match[0] = False
+                             starts[col] = T.if_then_else(match[0], pos, -1)
+-                            match[0] = (pos < hi[0]) & (pos + end_len <= lengths[req])
++                            match[0] = (pos < hi[0]) & (pos + end_len <= committed[0])
+                             for j in T.unroll(end_len):
+-                                if pos + j < lengths[req]:
++                                if pos + j < committed[0]:
+                                     match[0] = match[0] & (
+                                         tokens[req, pos + j] == end_ids[j]
+                                     )
+@@ -128,8 +131,8 @@ def marker_cache_kernel(
+                         hi[0] = lo[0]
+                 else:
+                     if T.get_thread_binding() == 0:
+-                        for pos in T.serial(scan[0], lengths[req]):
+-                            if pos + start_len <= lengths[req]:
++                        for pos in T.serial(scan[0], committed[0]):
++                            if pos + start_len <= committed[0]:
+                                 match[0] = True
+                                 for j in T.unroll(start_len):
+                                     match[0] = match[0] & (
+@@ -137,7 +140,7 @@ def marker_cache_kernel(
+                                     )
+                                 if match[0]:
+                                     last_start[0] = pos
+-                            if pos + end_len <= lengths[req]:
++                            if pos + end_len <= committed[0]:
+                                 match[0] = True
+                                 for j in T.unroll(end_len):
+                                     match[0] = match[0] & (
+@@ -149,7 +152,7 @@ def marker_cache_kernel(
+                     cached_start[req] = last_start[0]
+                     cached_end[req] = last_end[0]
+                     cached_pos[req] = T.max(
+-                        lengths[req] - (max(start_len, end_len) - 1), 0
++                        committed[0] - (max(start_len, end_len) - 1), 0
+                     )
+ 
+     return update_markers
+@@ -202,7 +205,7 @@ def thinking_kernel(
+                 last_start[0] = cached_start[req]
+                 last_end[0] = cached_end[req]
+                 for pos in T.serial(
+-                    T.max(total - start_len + 1, 0), length - start_len + 1
++                    T.max(total - start_len, 0), length - start_len + 1
+                 ):
+                     match[0] = True
+                     for j in T.unroll(start_len):
+@@ -213,7 +216,7 @@ def thinking_kernel(
+                     if match[0]:
+                         last_start[0] = pos
+                 for pos in T.serial(
+-                    T.max(total - natural_len + 1, 0), length - natural_len + 1
++                    T.max(total - natural_len, 0), length - natural_len + 1
+                 ):
+                     match[0] = True
+                     for j in T.unroll(natural_len):
+diff --git a/vllm/v1/worker/gpu/spec_decode/rejection_sampler.py b/vllm/v1/worker/gpu/spec_decode/rejection_sampler.py
+index 463022c3a..706eafb47 100644
+--- a/vllm/v1/worker/gpu/spec_decode/rejection_sampler.py
++++ b/vllm/v1/worker/gpu/spec_decode/rejection_sampler.py
+@@ -286,6 +286,15 @@ class RejectionSampler:
+                 cu_num_logits,
+                 idx_mapping.shape[0],
+             )
++            # Forced reasoning termination takes precedence over sink masking.
++            self.sampler.thinking_budget_state.apply(
++                processed_logits,
++                expanded_idx_mapping,
++                idx_mapping,
++                idx_mapping_np,
++                draft_sampled,
++                expanded_local_pos,
++            )
+         sampled, num_sampled = rejection_sample(
+             processed_logits,
+             draft_logits,
