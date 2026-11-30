@@ -10,7 +10,7 @@ The recipe uses upstream's candidate-54 prerelease, the verified build after rel
 | Checkpoint revision | `1bae0e1088993b9b82de08f59de5be5a34e42170` |
 | Build profile | `experiments/2026-10-26-spark-ds41f-candidate/candidate-54/tp4-switched.json` |
 | Base image | `spark-ds41f:candidate-54`, vLLM tree `ad2dc11f613f7ab5135648b695edc90762327459` |
-| Serving image | `spark-ds41f:candidate-54-reasoning-20261112`, vLLM tree `c72fac0a3d0e605055e3d96a6c1250c5855a46a4` |
+| Serving image | `spark-ds41f:candidate-54-thinking-budget`, vLLM tree `c72fac0a3d0e605055e3d96a6c1250c5855a46a4` |
 | Fix patch SHA-256 | `908e8fc3205f8e9f1c502b1be995630bd8db4083485a3c7e381a13a4a95962c8` |
 
 Upstream marks candidate-54 as verified, not release-qualified.

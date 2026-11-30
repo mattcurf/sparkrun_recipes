@@ -4,7 +4,7 @@ set -euo pipefail
 revision=ed033551831fb4e8e1031647b4cd2f475f0208e5
 profile=experiments/2026-10-26-spark-ds41f-candidate/candidate-54/tp4-switched.json
 base_tag=spark-ds41f:candidate-54
-tag=spark-ds41f:candidate-54-reasoning-20261112
+tag=spark-ds41f:candidate-54-thinking-budget
 patch_sha256=908e8fc3205f8e9f1c502b1be995630bd8db4083485a3c7e381a13a4a95962c8
 recipe_dir=$(cd "$(dirname "$0")" && pwd)
 source_dir=${SPARK_DS41F_SOURCE:-$HOME/.cache/sparkrun-build/spark-ds41f-candidate-54}
