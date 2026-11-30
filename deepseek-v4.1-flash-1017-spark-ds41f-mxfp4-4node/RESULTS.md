@@ -1,9 +1,29 @@
 # Serving checks and benchmark limits
 
+## Candidate-54 with DSpark thinking-budget fixes
+
+| Check | Measured result |
+| --- | --- |
+| Image GPU/integration suites, no runtime source overrides | 129 pass |
+| New regressions on unpatched candidate-54 | 14 fail, as expected |
+| Serving, authentication, tools, streaming, thinking budgets, eight concurrent requests | 14 pass |
+| Thinking budgets 0 and 2 | Exactly 0 and 2 reasoning tokens; correct answer |
+| Image history and access | 16 pass |
+| Retrieval, unpatched candidate-54 | 118,884 prompt tokens pass |
+| KV tokens reported | 6,182,120 |
+| Minimum available host memory | 16.516 GiB |
+| Driver allocation errors / Xids / OOMs | None |
+
+These checks cover one patched boot and synthetic requests.
+They do not measure performance against 1107 or the cause of production repetition failures.
+The 1107 measurements below do not describe candidate-54.
+
+## 1107 baseline
+
 Measurements cover the recipe's 6-GiB KV configuration on four Sparks with 4-KiB pages.
 Upstream qualification requires 64-KiB pages and memory saver.
 
-## Serving checks
+### Serving checks
 
 | Check | Measured result |
 | --- | --- |
@@ -18,7 +38,7 @@ Upstream qualification requires 64-KiB pages and memory saver.
 | Available host memory | Minimum 25.51 GiB |
 | Driver allocation errors / Xids | None |
 
-## Matched benchmark
+### Matched benchmark
 
 | Item | Value |
 | --- | --- |
