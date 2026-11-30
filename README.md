@@ -12,7 +12,7 @@ Folder names identify the model, weight quantization, and node count.
 | DeepSeek V4.1 Flash | Official MXFP4/MXFP8 weights, TP4, disk Engram, DSpark, 256K context | [`deepseek-v4.1-flash-mxfp4-4node/`](deepseek-v4.1-flash-mxfp4-4node/) |
 | DeepSeek V4.1 Flash 1017 | Official MXFP4/MXFP8 weights, TP4, patched disk Engram, maximum thinking, DSpark, 256K context | [`deepseek-v4.1-flash-1017-mxfp4-4node/`](deepseek-v4.1-flash-1017-mxfp4-4node/) |
 | DeepSeek V4.1 Flash 1017 — TensorFold | Official MXFP4/MXFP8 weights, native Zig TP4, local-SSD Engram, DSpark, 1M context | [`deepseek-v4.1-flash-1017-tensorfold-mxfp4-4node/`](deepseek-v4.1-flash-1017-tensorfold-mxfp4-4node/) |
-| DeepSeek V4.1 Flash 1017 — spark-ds41f | spark-ds41f candidate-54 TileLang/vLLM with reasoning fixes, switched TP4, NVMe Engram, DSpark, 6-GiB KV, 1M context | [`deepseek-v4.1-flash-1017-spark-ds41f-mxfp4-4node/`](deepseek-v4.1-flash-1017-spark-ds41f-mxfp4-4node/) |
+| DeepSeek V4.1 Flash 1017 — spark-ds41f | spark-ds41f candidate-54 prerelease with DSpark thinking-budget fixes, switched TP4, NVMe Engram, DSpark, 6-GiB KV, 1M context | [`deepseek-v4.1-flash-1017-spark-ds41f-mxfp4-4node/`](deepseek-v4.1-flash-1017-spark-ds41f-mxfp4-4node/) |
 | GLM-5.3-Flash EXL3 | EXL3/TR3 4 bpw, TP2, DFlash2, FP8 KV, 192K context | [`glm-5.3-flash-exl3-2node/`](glm-5.3-flash-exl3-2node/) |
 | GLM-5.3-Flash NVFP4 | NVIDIA NVFP4, TP2, expert parallelism, DFlash2, FP8 KV, 192K context | [`glm-5.3-flash-nvfp4-2node/`](glm-5.3-flash-nvfp4-2node/) |
 | GLM-5.3-Flash NVFP4 | NVIDIA NVFP4, TP4, expert parallelism, DFlash2, FP8 KV, 256K context | [`glm-5.3-flash-nvfp4-4node/`](glm-5.3-flash-nvfp4-4node/) |
@@ -64,7 +64,7 @@ Third-party code, model weights, and images retain their own licenses.
 | --- | --- | --- |
 | [SparkRun](https://github.com/spark-arena/sparkrun) | Cluster launcher | Apache-2.0 |
 | [vLLM](https://github.com/vllm-project/vllm) | Inference runtime | Apache-2.0 |
-| [Christopher Owen's spark-ds41f](https://github.com/christopherowen/spark-ds41f) | candidate-54 TileLang, DSpark, and sparknet integration | Apache-2.0 |
+| [Christopher Owen's spark-ds41f](https://github.com/christopherowen/spark-ds41f) | TileLang, DSpark, and sparknet integration (candidate-54 prerelease) | Apache-2.0 |
 | [MiaAI-Lab GLM](https://github.com/MiaAI-Lab/GLM-5.3-Flash-EXL3-2x-DGX-Sparks) | GLM conversion and runtime | MIT |
 | [SparkRun recipe registry](https://github.com/spark-arena/recipe-registry) | GLM EXL3 recipe | MIT |
 | [MiaAI-Lab Qwen](https://github.com/MiaAI-Lab/Qwen3.8-Flash-Next-Dual-DGX-Sparks) | Qwen integration reference | AGPL-3.0-or-later |

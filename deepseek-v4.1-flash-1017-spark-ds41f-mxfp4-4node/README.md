@@ -1,6 +1,7 @@
 # DeepSeek V4.1 Flash 1017: spark-ds41f, four Sparks
 
-Serve the original checkpoint with [Christopher Owen's spark-ds41f](https://github.com/christopherowen/spark-ds41f) candidate-54 TileLang/vLLM build.
+Serve the original checkpoint with [Christopher Owen's spark-ds41f](https://github.com/christopherowen/spark-ds41f) TileLang/vLLM stack.
+The recipe uses upstream's candidate-54 prerelease, the verified build after release 1107.
 
 | Item | Pinned value |
 | --- | --- |
@@ -13,7 +14,8 @@ Serve the original checkpoint with [Christopher Owen's spark-ds41f](https://gith
 | Fix patch SHA-256 | `908e8fc3205f8e9f1c502b1be995630bd8db4083485a3c7e381a13a4a95962c8` |
 
 Upstream marks candidate-54 as verified, not release-qualified.
-[`patches/reasoning-recovery.patch`](patches/reasoning-recovery.patch) adds two reasoning-recovery fixes; see [results](RESULTS.md).
+[`patches/dspark-thinking-budget.patch`](patches/dspark-thinking-budget.patch) keeps thinking budgets and reasoning end markers correct when DSpark rejects draft tokens.
+See [results](RESULTS.md).
 
 ## Runtime settings
 

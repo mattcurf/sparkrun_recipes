@@ -13,7 +13,7 @@ case "$mode" in
   --prepare-only|--build) ;;
   *) echo "Usage: $0 [--prepare-only|--build]" >&2; exit 2 ;;
 esac
-echo "$patch_sha256  $recipe_dir/patches/reasoning-recovery.patch" | sha256sum --check --quiet
+echo "$patch_sha256  $recipe_dir/patches/dspark-thinking-budget.patch" | sha256sum --check --quiet
 if [[ ! -e "$source_dir/.git" ]]; then
   git clone https://github.com/christopherowen/spark-ds41f.git "$source_dir"
   git -C "$source_dir" checkout --detach "$revision"

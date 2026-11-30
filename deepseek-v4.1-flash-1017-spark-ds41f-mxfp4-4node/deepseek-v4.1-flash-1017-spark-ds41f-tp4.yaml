@@ -12,12 +12,12 @@ cluster_only: true
 runtime_cache:
   enabled: false
 metadata:
-  description: DeepSeek 1017, candidate-54 reasoning fixes, switched TP4, disk Engram, DSpark, 1M context
+  description: DeepSeek 1017, spark-ds41f candidate-54 with DSpark thinking-budget fixes, switched TP4, disk Engram, DSpark, 1M context
   quantization: mxfp4
   quant_bits: 4
   model_vram: 310
   recipe_revision: ed033551831fb4e8e1031647b4cd2f475f0208e5
-  reasoning_patch_sha256: 908e8fc3205f8e9f1c502b1be995630bd8db4083485a3c7e381a13a4a95962c8
+  thinking_budget_patch_sha256: 908e8fc3205f8e9f1c502b1be995630bd8db4083485a3c7e381a13a4a95962c8
 mods:
   - use-official-vllm
 executor_config:
